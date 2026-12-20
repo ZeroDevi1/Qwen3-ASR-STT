@@ -1,16 +1,14 @@
---extra-index-url https://download.pytorch.org/whl/cu130
-
-torch==2.13.0
-torchaudio==2.11.0
-torchvision==0.28.0
+torch==2.14.0
+torchaudio==2.11.1
+torchvision==0.29.2
 # FlashInfer JIT compilation must use the CUDA 13.0 compiler that matches
 # PyTorch's CUDA 13.0 runtime headers.
 nvidia-cuda-nvcc==13.0.88
 nvidia-cuda-crt==13.0.88
 nvidia-nvvm==13.0.88
 transformers==5.19.0
-huggingface-hub==1.31.0
-vllm[audio]==0.32.0
+huggingface-hub>=2.0.0,<3.0
+vllm[audio]==0.35.0
 accelerate==1.14.0
 nagisa==0.3.0
 fastapi==0.136.3
@@ -23,6 +21,13 @@ numpy==2.2.6
 scipy==1.18.1
 librosa==0.11.0
 soundfile==0.13.1
+
+# Speaker diarization (GPU ONNX Runtime CUDA 13 + fbank + spectral clustering + optional FP16)
+onnxruntime-gpu==1.32.0
+kaldi-native-fbank==1.24.0
+scikit-learn==1.10.0
+onnx==1.24.0
+onnxconverter-common==1.16.0
 
 # Security floors for runtime transitive dependencies. Keep these when
 # regenerating the lock so a resolver cannot reintroduce affected versions.

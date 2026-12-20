@@ -4,13 +4,14 @@ on:
   push:
     branches:
       - main
+      - feat/vllm035-concurrent-diarization
     tags:
       - "v*.*"
       - "v*.*.*"
   workflow_dispatch:
     inputs:
       image_tag:
-        description: "Optional Docker tag to publish, for example v0.2.0"
+        description: "Optional Docker tag to publish, for example v1.2.0"
         required: false
         type: string
       checkout_ref:
@@ -22,26 +23,30 @@ on:
         required: false
         default: true
         type: boolean
+      build_baked:
+        description: "Also build and push baked image with model weights"
+        required: false
+        default: false
+        type: boolean
       prefetch_models:
         description: "Model IDs to bake into the image"
         required: false
-        default: "Qwen/Qwen3-ASR-0.6B-hf,Qwen/Qwen3-ASR-1.7B-hf"
-        type: string
-      prefetch_allow_patterns:
-        description: "Optional Hugging Face allow patterns for filtered model downloads"
-        required: false
-        default: ""
+        default: "Qwen/Qwen3-ASR-1.7B-hf"
         type: string
       prefetch_aligner:
         description: "Also bake Qwen3 forced aligner assets"
         required: false
         default: true
         type: boolean
+      prefetch_diarization:
+        description: "Diarization embedding models to bake (campplus,eres2netv2)"
+        required: false
+        default: "campplus,eres2netv2"
+        type: string
 
 env:
-  IMAGE_NAME: hangrylabs/qwen3-asr-stt
-  GHCR_IMAGE_NAME: ghcr.io/hangry-labs/qwen3-asr-stt
-  DEFAULT_PREFETCH_MODELS: Qwen/Qwen3-ASR-0.6B-hf,Qwen/Qwen3-ASR-1.7B-hf
+  GHCR_IMAGE_NAME: ghcr.io/${{ github.repository }}
+  DEFAULT_PREFETCH_MODELS: Qwen/Qwen3-ASR-1.7B-hf
 
 permissions:
   contents: read
@@ -63,26 +68,15 @@ jobs:
 
       - name: Free up disk space
         run: |
-          echo "Initial disk usage:"
-          df -h
-
           sudo rm -rf /usr/share/dotnet || true
           sudo rm -rf /opt/ghc || true
           sudo rm -rf /usr/local/lib/android || true
           sudo rm -rf /opt/hostedtoolcache || true
           docker system prune -af || true
-
-          echo "Disk usage after cleanup:"
           df -h
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_TOKEN }}
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
@@ -96,7 +90,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
+          IMAGE_LOWER="$(echo "${GHCR_IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')"
           version=""
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             version="${GITHUB_REF##refs/tags/}"
@@ -104,52 +98,28 @@ jobs:
             version="${{ inputs.image_tag }}"
           fi
 
-          baked_tags=()
           tiny_tags=()
-          if [[ "${GITHUB_REF}" == refs/heads/main && "${{ github.event_name }}" != "workflow_dispatch" ]]; then
-            baked_tags+=("${IMAGE_NAME}:latest" "${GHCR_IMAGE_NAME}:latest")
-            tiny_tags+=("${IMAGE_NAME}:latest_tiny" "${GHCR_IMAGE_NAME}:latest_tiny")
+          baked_tags=()
+          if [[ "${GITHUB_REF}" == refs/heads/main || "${GITHUB_REF}" == refs/heads/feat/vllm035-concurrent-diarization ]]; then
+            tiny_tags+=("${IMAGE_LOWER}:latest_tiny" "${IMAGE_LOWER}:vllm035-tiny")
+            baked_tags+=("${IMAGE_LOWER}:latest")
           elif [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.push_latest }}" == "true" ]]; then
-            baked_tags+=("${IMAGE_NAME}:latest" "${GHCR_IMAGE_NAME}:latest")
-            tiny_tags+=("${IMAGE_NAME}:latest_tiny" "${GHCR_IMAGE_NAME}:latest_tiny")
+            tiny_tags+=("${IMAGE_LOWER}:latest_tiny")
+            baked_tags+=("${IMAGE_LOWER}:latest")
           fi
           if [[ -n "${version}" ]]; then
-            baked_tags+=("${IMAGE_NAME}:${version}" "${GHCR_IMAGE_NAME}:${version}")
-            tiny_tags+=("${IMAGE_NAME}:${version}_tiny" "${GHCR_IMAGE_NAME}:${version}_tiny")
-          fi
-
-          if [[ "${#baked_tags[@]}" -eq 0 || "${#tiny_tags[@]}" -eq 0 ]]; then
-            echo "No tags selected for publishing." >&2
-            exit 1
+            tiny_tags+=("${IMAGE_LOWER}:${version}_tiny")
+            baked_tags+=("${IMAGE_LOWER}:${version}")
           fi
 
           {
-            echo "baked_tags<<EOF"
-            printf '%s\n' "${baked_tags[@]}"
-            echo "EOF"
             echo "tiny_tags<<EOF"
             printf '%s\n' "${tiny_tags[@]}"
             echo "EOF"
-            echo "version=${version}"
+            echo "baked_tags<<EOF"
+            printf '%s\n' "${baked_tags[@]}"
+            echo "EOF"
           } >> "${GITHUB_OUTPUT}"
-
-      - name: Build and push baked Docker image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          target: baked
-          push: true
-          tags: ${{ steps.meta.outputs.baked_tags }}
-          build-args: |
-            QWEN_ASR_PREFETCH_MODELS=${{ inputs.prefetch_models || env.DEFAULT_PREFETCH_MODELS }}
-            QWEN_ASR_PREFETCH_ALLOW_PATTERNS=${{ inputs.prefetch_allow_patterns }}
-            QWEN_ASR_PREFETCH_ALIGNER=${{ github.event_name == 'workflow_dispatch' && inputs.prefetch_aligner == false && '0' || '1' }}
-
-      - name: Report disk usage after baked image
-        shell: bash
-        run: |
-          df -h
-          docker buildx du || true
 
       - name: Build and push tiny Docker image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -159,9 +129,15 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tiny_tags }}
 
-      - name: Report final disk usage
-        if: always()
-        shell: bash
-        run: |
-          df -h
-          docker buildx du || true
+      - name: Build and push baked Docker image
+        if: ${{ inputs.build_baked == true || startsWith(github.ref, 'refs/tags/v') }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: baked
+          push: true
+          tags: ${{ steps.meta.outputs.baked_tags }}
+          build-args: |
+            QWEN_ASR_PREFETCH_MODELS=${{ inputs.prefetch_models || env.DEFAULT_PREFETCH_MODELS }}
+            QWEN_ASR_PREFETCH_ALIGNER=${{ inputs.prefetch_aligner == false && '0' || '1' }}
+            DIARIZATION_PREFETCH_MODELS=${{ inputs.prefetch_diarization || 'campplus,eres2netv2' }}

@@ -1,11 +1,11 @@
 [build-system]
-requires = ["setuptools>=84.1.0", "wheel"]
+requires = ["setuptools>=78.1.1,<81.0.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "qwen-asr"
-version = "1.1.0.dev0"
-description = "Hangry Labs Docker-first runtime packaging for Qwen3-ASR speech-to-text"
+version = "1.2.0.dev0"
+description = "Docker-first high-concurrency Qwen3-ASR + ForcedAligner + GPU Speaker Diarization runtime"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 classifiers = [
@@ -14,17 +14,17 @@ classifiers = [
 ]
 license = { text = "Apache-2.0" }
 authors = [{ name = "Alibaba Qwen Team" }]
-maintainers = [{ name = "Hangry Labs" }]
+maintainers = [{ name = "Hangry Labs" }, { name = "ZeroDevi1" }]
 
 dependencies = [
-  "torch==2.13.0",
-  "torchaudio==2.11.0",
-  "torchvision==0.28.0",
+  "torch==2.14.0",
+  "torchaudio==2.11.1",
+  "torchvision==0.29.2",
   "nvidia-cuda-nvcc==13.0.88; platform_system == 'Linux'",
   "nvidia-cuda-crt==13.0.88; platform_system == 'Linux'",
   "nvidia-nvvm==13.0.88; platform_system == 'Linux'",
   "transformers==5.19.0",
-  "vllm[audio]==0.32.0",
+  "vllm[audio]==0.35.0",
   "accelerate==1.14.0",
   "nagisa==0.3.0",
   "librosa==0.11.0",
@@ -36,16 +36,21 @@ dependencies = [
   "python-multipart==0.0.32",
   "numpy==2.2.6",
   "scipy==1.18.1",
-  "huggingface-hub==1.31.0",
+  "huggingface-hub>=2.0.0,<3.0",
+  "onnxruntime-gpu==1.32.0; platform_system == 'Linux'",
+  "kaldi-native-fbank==1.24.0",
+  "scikit-learn==1.10.0",
+  "onnx==1.24.0",
+  "onnxconverter-common==1.16.0",
 ]
 
 [project.urls]
-Homepage = "https://github.com/hangry-labs/Qwen3-ASR-STT"
-Repository = "https://github.com/hangry-labs/Qwen3-ASR-STT"
-"Upstream Project" = "https://github.com/QwenLM/Qwen3-ASR"
+Homepage = "https://github.com/ZeroDevi1/Qwen3-ASR-STT"
+Repository = "https://github.com/ZeroDevi1/Qwen3-ASR-STT"
+"Upstream Project" = "https://github.com/hangry-labs/Qwen3-ASR-STT"
 
 [tool.setuptools]
-packages = { find = { where = ["."] , include = ["qwen_asr*"] } }
+packages = { find = { where = ["."], include = ["qwen_asr*"] } }
 include-package-data = true
 
 [tool.setuptools.package-data]

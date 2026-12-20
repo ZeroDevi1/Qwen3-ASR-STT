@@ -19,25 +19,23 @@ def _enabled(value: str | None, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "y"}
 
 
-def _split_models(value: str | None) -> list[str]:
+def _split_items(value: str | None) -> list[str]:
     if not value:
         return []
-    models = []
+    items = []
     for item in value.replace(";", ",").split(","):
-        model = item.strip()
-        if model:
-            models.append(KNOWN_MODEL_CHOICES.get(model, model))
-    return models
+        cleaned = item.strip()
+        if cleaned:
+            items.append(cleaned)
+    return items
+
+
+def _split_models(value: str | None) -> list[str]:
+    return [KNOWN_MODEL_CHOICES.get(item, item) for item in _split_items(value)]
 
 
 def _split_patterns(value: str | None) -> list[str] | None:
-    if not value:
-        return None
-    patterns = []
-    for item in value.replace(";", ",").split(","):
-        pattern = item.strip()
-        if pattern:
-            patterns.append(pattern)
+    patterns = _split_items(value)
     return patterns or None
 
 
@@ -70,6 +68,14 @@ def main() -> None:
         if aligner_model not in models:
             print(f"Prefetching Qwen3 forced aligner: {aligner_model}")
             snapshot_download(repo_id=aligner_model)
+
+    diar_models = _split_items(os.getenv("DIARIZATION_PREFETCH_MODELS"))
+    if diar_models:
+        from qwen_asr.diarization.models import ensure_diarization_models, resolve_model_dir  # noqa: PLC0415
+
+        target_dir = resolve_model_dir()
+        print(f"Prefetching diarization models ({', '.join(diar_models)}) into {target_dir}")
+        ensure_diarization_models(target_dir, diar_models, allow_download=True)
 
 
 if __name__ == "__main__":
